@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Book Library</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: #f4f4f4; }
+        #book-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+        .book-card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); transition: transform 0.2s; cursor: pointer; }
+        .book-card:hover { transform: translateY(-5px); border-left: 5px solid #007bff; }
+        .form-container { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        input, select { margin: 5px 0; padding: 8px; width: 200px; display: block; }
+        button { cursor: pointer; border: none; border-radius: 4px; padding: 8px 12px; background: #007bff; color: white; }
+        /* The Modal (background) */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 1000; 
+            left: 0; top: 0;
+            width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5); 
+        }
+
+        /* Modal Content Box */
+        .modal-content {
+            background-color: white;
+            margin: 10% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 50%;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        .close-btn {
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>My Book Library</h1>
+
+    <div class="form-container">
+        <input type="text" id="search-bar" placeholder="Search by title or author..." onkeyup="searchBooks()">
+    </div>
+
+    <div id="bookModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal()">&times;</span>
+            <h2 id="modal-title"></h2>
+            <p><strong>Author:</strong> <span id="modal-author"></span></p>
+            <p><strong>Category:</strong> <span id="modal-category"></span></p>
+            <p><strong>Published:</strong> <span id="modal-date"></span></p>
+            <p><strong>ISBN:</strong> <span id="modal-isbn"></span></p>
+        </div>
+    </div>
+
+    <div class="form-container">
+        <h3>Add New Book</h3>
+        <input type="text" id="title" placeholder="Title">
+        <input type="text" id="author" placeholder="Author">
+        <input type="date" id="date">
+        <input type="text" id="isbn" placeholder="ISBN">
+        <select id="category-select">
+            <option value="">Select a Category</option>
+        </select>
+        <button onclick="addBook()">Add Book</button>
+    </div>
+
+    <div id="book-container"></div>
+
+<script>
+    const API_URL = 'http://127.0.0.1:8000/api/books/';
+
+    // --- 1. CORE RENDER FUNCTION ---
+    function displayBooks(books) {
+        const container = document.getElementById('book-container');
+        container.innerHTML = ''; 
+
+        books.forEach(book => {
+            const card = document.createElement('div');
+            card.className = 'book-card';
+            card.onclick = (e) => {
+                if (e.target.tagName != 'BUTTON') showDetails(book.id);
+            };
+            card.innerHTML = `
+                <h3>${book.title}</h3>
+                <p>By ${book.author} | ID: ${book.id}</p>
+                <button onclick="deleteBook(${book.id})" style="background:red">Delete</button>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    // FETCH INDIVIDUAL BOOK DETAILS
+    async function showDetails(id) {
+        const response = await fetch(`${API_URL}${id}/`);
+        const book = await response.json();
+
+        document.getElementById('modal-title').innerText = book.title;
+        document.getElementById('modal-author').innerText = book.author;
+        document.getElementById('modal-category').innerText = book.category;
+        document.getElementById('modal-date').innerText = book.published_date;
+        document.getElementById('modal-isbn').innerText = book.isbn;
+        
+        document.getElementById('bookModal').style.display = "block";
+    }
+
+    function closeModal() {
+        document.getElementById('bookModal').style.display = "None";
+    }
+
+    // close modal if user clicks outside of white box
+    window.onclick = function(event) {
+        const modal = document.getElementById('bookModal')
+        if (event.target == modal) {
+            closeModal()
+        }
+    }
+
+    // --- 2. FETCH & LOAD ---
+    async function loadBooks() {
+        const response = await fetch(API_URL);
+        const data = await response.json();
+        displayBooks(data.results); 
+    }
+
+    async function loadCategories() {
+        const response = await fetch('http://127.0.0.1:8000/api/categories/');
+        const data = await response.json();
+        const select = document.getElementById('category-select');
+        data.results.forEach(cat => {
+            const opt = document.createElement('option');
+            opt.value = cat.id;
+            opt.innerText = cat.name;
+            select.appendChild(opt);
+        });
+    }
+
+    // --- 3. SEARCH (FILTER) ---
+    async function searchBooks() {
+        const query = document.getElementById('search-bar').value;
+        const response = await fetch(`${API_URL}?search=${query}`);
+        const data = await response.json();
+        displayBooks(data.results); 
+    }
+
+    // --- 4. ADD & DELETE ---
+    async function addBook() {
+        const bookData = {
+            title: document.getElementById('title').value,
+            author: document.getElementById('author').value,
+            published_date: document.getElementById('date').value,
+            isbn: document.getElementById('isbn').value,
+            category: document.getElementById('category-select').value
+        };
+
+        const response = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bookData)
+        });
+
+        if (response.ok) {
+            loadBooks();
+        } else {
+            const errorData = await response.json();
+            alert("Error: " + JSON.stringify(errorData));
+        }
+    }
+
+    async function deleteBook(id) {
+        if (confirm("Are you sure?")) {
+            await fetch(`${API_URL}${id}/`, { method: 'DELETE' });
+            loadBooks();
+        }
+    }
+    
+    // Initialize page
+    loadCategories();
+    loadBooks();
+</script>
+</body>
+</html>
